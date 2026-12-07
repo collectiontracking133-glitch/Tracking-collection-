@@ -1951,6 +1951,67 @@
     });
   }
 
+  function parseOcrJsonArray(rawText, finishReason = "", modelName = "") {
+    let cleaned = String(rawText || "").replace(/```json|```/g, "").trim();
+    const startIdx = cleaned.indexOf("[");
+    if (startIdx > 0) {
+      cleaned = cleaned.slice(startIdx);
+    } else if (startIdx === -1) {
+      const objStart = cleaned.indexOf("{");
+      if (objStart !== -1) cleaned = "[" + cleaned.slice(objStart);
+    }
+
+    // First try direct JSON parse of the array slice
+    const endIdx = cleaned.lastIndexOf("]");
+    if (endIdx !== -1) {
+      const candidate = cleaned.slice(0, endIdx + 1);
+      try {
+        const res = JSON.parse(candidate);
+        if (Array.isArray(res)) return res;
+      } catch (_) {}
+    }
+
+    // Repair truncated JSON (e.g. MAX_TOKENS / Unexpected EOF) by salvaging complete objects
+    logDiag("ocr.repair", `${modelName}: attempting JSON repair (finishReason=${finishReason || "unknown"})`);
+    const lastObjEnd = cleaned.lastIndexOf("}");
+    if (lastObjEnd !== -1) {
+      let salvaged = cleaned.slice(0, lastObjEnd + 1);
+      // Remove any trailing comma before closing bracket
+      salvaged = salvaged.replace(/,\s*$/, "");
+      if (!salvaged.startsWith("[")) salvaged = "[" + salvaged;
+      if (!salvaged.endsWith("]")) salvaged = salvaged + "]";
+      try {
+        const repaired = JSON.parse(salvaged);
+        if (Array.isArray(repaired) && repaired.length > 0) {
+          logDiag("ocr.repairedOk", `${modelName}: salvaged ${repaired.length} complete rows`);
+          return repaired;
+        }
+      } catch (_) {}
+    }
+
+    // Last resort: extract individual {...} blocks via regex
+    const objMatches = cleaned.match(/\{[^{}]*\}/g);
+    if (objMatches && objMatches.length > 0) {
+      const items = [];
+      for (const m of objMatches) {
+        try {
+          const obj = JSON.parse(m);
+          if (obj && (obj.name || obj.amount !== undefined)) items.push(obj);
+        } catch (_) {}
+      }
+      if (items.length > 0) {
+        logDiag("ocr.regexSalvage", `${modelName}: extracted ${items.length} rows via block match`);
+        return items;
+      }
+    }
+
+    throw new Error(
+      finishReason === "MAX_TOKENS"
+        ? "Response cut off (MAX_TOKENS) with incomplete JSON"
+        : "JSON Parse error: Unexpected EOF"
+    );
+  }
+
   async function runGeminiOcr() {
     const file = document.getElementById("ocrFileInput").files[0];
     if (!file) { alert("Image select karein."); return; }
@@ -1997,10 +2058,15 @@
                 body: JSON.stringify({
                   contents: [{
                     parts: [
-                      { text: 'Extract all customer collection rows from this handwritten or printed list as a strict JSON array: [{"name":"...","area":"...","amount":1500}]. Ignore crossed-out amounts and take the active amount. Return ONLY valid JSON array.' },
+                      { text: 'Extract all customer collection rows from this handwritten or printed list as a strict JSON array: [{"name":"...","area":"...","amount":1500}]. Ignore crossed-out amounts and take the active amount. Keep names/areas concise. Return ONLY valid JSON array.' },
                       { inline_data: { mime_type: imgPayload.mimeType, data: imgPayload.base64 } }
                     ]
-                  }]
+                  }],
+                  generationConfig: {
+                    temperature: 0.1,
+                    maxOutputTokens: 8192,
+                    responseMimeType: "application/json"
+                  }
                 })
               }
             );
@@ -2017,10 +2083,15 @@
               break;
             }
 
-            const txt = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
-            const match = txt.match(/\[\s\S]*\]/);
-            const jsonStr = match ? match[0] : txt.replace(/```json|```/g, "").trim();
-            const parsed = JSON.parse(jsonStr);
+            const cand = data.candidates?.[0];
+            const finishReason = cand?.finishReason || "";
+            const txt = (cand?.content?.parts || []).map(p => p.text || "").join("");
+            if (!txt.trim()) {
+              lastErr = finishReason ? `Empty response (${finishReason})` : "Empty response from model";
+              logDiag("ocr.emptyTxt", `${modelName} (try ${attempt}): ${lastErr}`);
+              break;
+            }
+            const parsed = parseOcrJsonArray(txt, finishReason, modelName);
             if (Array.isArray(parsed) && parsed.length > 0) {
               arr = parsed;
               logDiag("ocr.success", `${modelName} (try ${attempt}) extracted ${parsed.length} rows`);

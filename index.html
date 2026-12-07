@@ -1979,51 +1979,67 @@
         imgPayload = await fileToRawBase64(file);
       }
 
-      const modelsToTry = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.5-flash-lite"];
+      const modelsToTry = ["gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash"];
       let arr = null;
       let lastErr = "";
 
       for (const modelName of modelsToTry) {
-        try {
-          statusEl.textContent = `Scanning with ${modelName}...`;
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [{
-                  parts: [
-                    { text: 'Extract all customer collection rows from this handwritten or printed list as a strict JSON array: [{"name":"...","area":"...","amount":1500}]. Ignore crossed-out amounts and take the active amount. Return ONLY valid JSON array.' },
-                    { inline_data: { mime_type: imgPayload.mimeType, data: imgPayload.base64 } }
-                  ]
-                }]
-              })
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          try {
+            statusEl.textContent = attempt === 1
+              ? `Scanning with ${modelName}...`
+              : `Retrying ${modelName} (high demand)...`;
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [{
+                    parts: [
+                      { text: 'Extract all customer collection rows from this handwritten or printed list as a strict JSON array: [{"name":"...","area":"...","amount":1500}]. Ignore crossed-out amounts and take the active amount. Return ONLY valid JSON array.' },
+                      { inline_data: { mime_type: imgPayload.mimeType, data: imgPayload.base64 } }
+                    ]
+                  }]
+                })
+              }
+            );
+
+            const data = await res.json();
+            if (!res.ok || data.error) {
+              lastErr = data.error?.message || `HTTP ${res.status}`;
+              logDiag("ocr.modelErr", `${modelName} (try ${attempt}): ${lastErr}`);
+              const isHighDemand = /high demand|overloaded|unavailable|resource_exhausted|429|503/i.test(lastErr);
+              if (isHighDemand && attempt < 2) {
+                await new Promise(r => setTimeout(r, 1200));
+                continue;
+              }
+              break;
             }
-          );
 
-          const data = await res.json();
-          if (!res.ok || data.error) {
-            lastErr = data.error?.message || `HTTP ${res.status}`;
-            logDiag("ocr.modelErr", `${modelName}: ${lastErr}`);
-            continue;
-          }
-
-          const txt = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          const match = txt.match(/\[[\s\S]*\]/);
-          const jsonStr = match ? match[0] : txt.replace(/```json|```/g, "").trim();
-          const parsed = JSON.parse(jsonStr);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            arr = parsed;
-            logDiag("ocr.success", `${modelName} extracted ${parsed.length} rows`);
+            const txt = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            const match = txt.match(/\[\s\S]*\]/);
+            const jsonStr = match ? match[0] : txt.replace(/```json|```/g, "").trim();
+            const parsed = JSON.parse(jsonStr);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              arr = parsed;
+              logDiag("ocr.success", `${modelName} (try ${attempt}) extracted ${parsed.length} rows`);
+              break;
+            } else {
+              lastErr = "No rows detected in image";
+              break;
+            }
+          } catch (err) {
+            lastErr = err.message;
+            logDiag("ocr.catch", `${modelName} (try ${attempt}): ${lastErr}`);
+            if (attempt < 2) {
+              await new Promise(r => setTimeout(r, 1000));
+              continue;
+            }
             break;
-          } else {
-            lastErr = "No rows detected in image";
           }
-        } catch (err) {
-          lastErr = err.message;
-          logDiag("ocr.catch", `${modelName}: ${lastErr}`);
         }
+        if (arr && arr.length > 0) break;
       }
 
       if (!arr || arr.length === 0) {

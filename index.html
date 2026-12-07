@@ -294,6 +294,69 @@
     </details>
   </main>
 
+  <!-- MODAL: QUICK ISSUE / SPLIT PAYMENT (CASH + ONLINE + SHORT + NOTE) -->
+  <div id="issueModal" class="hidden fixed inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center p-3 overflow-y-auto">
+    <div class="w-full max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-4 space-y-3 my-auto max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-rose-300">⚠️ Issue / Split / Short Update</h3>
+          <p id="issueCustSubtitle" class="text-[11px] text-slate-400"></p>
+        </div>
+        <button onclick="closeModal('issueModal')" class="text-slate-400 text-lg px-2">✕</button>
+      </div>
+      <input type="hidden" id="issueEntryId" />
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between">
+        <span class="text-xs text-slate-300">Customer Total Bill:</span>
+        <span id="issueTotalBillText" class="text-sm font-extrabold text-white">Rs. 0</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div>
+          <label class="text-[11px] text-emerald-300 font-semibold">💵 Cash Diya</label>
+          <input id="issueCashAmt" type="number" min="0" oninput="autoCalcIssueRemaining('cash')"
+            class="w-full bg-slate-950 border border-emerald-500/40 rounded-lg px-2.5 py-2 text-xs text-white mt-1" />
+        </div>
+        <div>
+          <label class="text-[11px] text-amber-300 font-semibold">📲 Online (Baqi/Lene)</label>
+          <input id="issueOnlineAmt" type="number" min="0" oninput="autoCalcIssueRemaining('online')"
+            class="w-full bg-slate-950 border border-amber-500/40 rounded-lg px-2.5 py-2 text-xs text-white mt-1" />
+        </div>
+        <div>
+          <label class="text-[11px] text-rose-300 font-semibold">⚠️ Short / Balance</label>
+          <input id="issueShortAmt" type="number" min="0"
+            class="w-full bg-slate-950 border border-rose-500/40 rounded-lg px-2.5 py-2 text-xs text-white mt-1" />
+        </div>
+      </div>
+
+      <p class="text-[10px] text-slate-400">
+        Tip: Jaise 1000 mein se <strong>500 Cash</strong> aur <strong>300 Online</strong> likhein — baqi <strong>200 Short</strong> khud calculate ho jayega (ya Short khud adjust karein).
+      </p>
+
+      <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+        <label for="issueOnlineVerifiedChk" class="text-xs text-slate-200 cursor-pointer">
+          Online portion abhi verify/confirm ho gaya?
+        </label>
+        <input id="issueOnlineVerifiedChk" type="checkbox" class="w-4 h-4 accent-sky-500" />
+      </div>
+
+      <div>
+        <label class="text-[11px] text-slate-400">Issue / Remark Note</label>
+        <input id="issueNoteInp" type="text" placeholder="e.g. 500 cash diya, 300 online karegi, 200 short"
+          class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white mt-1" />
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button onclick="saveIssueSplitEntry()" class="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 rounded-xl text-xs">
+          Save Issue & Highlight
+        </button>
+        <button onclick="closeModal('issueModal')" class="px-4 bg-slate-800 text-slate-300 py-2.5 rounded-xl text-xs">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: ADD / EDIT SINGLE ENTRY -->
   <div id="entryModal" class="hidden fixed inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center p-3">
     <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 max-h-[88vh] overflow-y-auto">
@@ -479,6 +542,42 @@
       <button id="btnRunOcr" onclick="runGeminiOcr()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl text-xs shadow">
         Extract & Save List
       </button>
+    </div>
+  </div>
+
+  <!-- MODAL: OCR EXTRACTED PREVIEW & VERIFICATION BEFORE SAVING -->
+  <div id="ocrPreviewModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-3 overflow-y-auto">
+    <div class="w-full max-w-lg bg-slate-900 border border-indigo-500/40 rounded-2xl p-4 space-y-3 my-auto max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-indigo-300">🔍 OCR Extracted Preview (Verify Before Save)</h3>
+          <p id="ocrPreviewMeta" class="text-[11px] text-slate-400"></p>
+        </div>
+        <button onclick="closeModal('ocrPreviewModal')" class="text-slate-400 text-lg px-2">✕</button>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+        <span class="text-slate-300">Extracted Rows: <strong id="ocrPreviewCount" class="text-white">0</strong></span>
+        <span class="text-emerald-300 font-bold">Total: Rs. <span id="ocrPreviewTotal">0</span></span>
+      </div>
+
+      <div id="ocrPreviewRows" class="space-y-2 overflow-y-auto max-h-[52vh] pr-1"></div>
+
+      <button onclick="addOcrPreviewRow()"
+        class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300">
+        + Add Missing Row
+      </button>
+
+      <div class="flex gap-2 pt-1">
+        <button onclick="confirmAndSaveOcrPreview()"
+          class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs shadow">
+          ✅ Verified — Save to Room
+        </button>
+        <button onclick="closeModal('ocrPreviewModal')"
+          class="px-4 bg-slate-800 text-slate-300 py-2.5 rounded-xl text-xs">
+          Cancel
+        </button>
+      </div>
     </div>
   </div>
 
@@ -728,17 +827,34 @@
       }
     }
 
+    const totalAmt = Number(raw.amount ?? raw.total ?? raw.bill ?? 0) || 0;
+    let splitCash = Number(raw.splitCashAmount ?? raw.cashPaid ?? 0) || 0;
+    let splitOnline = Number(raw.splitOnlineAmount ?? raw.onlinePaid ?? 0) || 0;
+    let splitOnlineConf = typeof raw.splitOnlineConfirmed === "boolean" ? raw.splitOnlineConfirmed : onlineConfirmed;
+
+    if (normStatus === "partial" && splitCash === 0 && splitOnline === 0 && shortAmt > 0) {
+      const paidPart = Math.max(0, totalAmt - shortAmt);
+      if (normMode === "online") {
+        splitOnline = paidPart;
+      } else {
+        splitCash = paidPart;
+      }
+    }
+
     return {
       id: raw.id || `c_leg_${idx}_${Math.random().toString(36).slice(2, 6)}`,
       name: String(raw.name || raw.customerName || raw.customer || "Unknown").trim(),
       area: String(raw.area || raw.block || raw.sector || "").trim(),
-      amount: Number(raw.amount ?? raw.total ?? raw.bill ?? 0) || 0,
+      amount: totalAmt,
       status: normStatus,
       issueMode: normMode,
       onlineConfirmed,
       statusDate: raw.statusDate || raw.collectedDate || raw.paidDate || raw.date || "",
       confirmedDate: raw.confirmedDate || (onlineConfirmed ? (raw.statusDate || raw.collectedDate || "") : ""),
       shortAmount: shortAmt,
+      splitCashAmount: splitCash,
+      splitOnlineAmount: splitOnline,
+      splitOnlineConfirmed: splitOnlineConf,
       comment: String(raw.comment || raw.note || raw.remarks || "").trim()
     };
   }
@@ -1295,10 +1411,26 @@
         }
       } else if (it.status === "partial") {
         partialCnt++;
-        const paid = Math.max(0, amt - sh);
-        if (it.issueMode === "online" && !it.onlineConfirmed) onlineWaitAmt += paid;
-        else if (it.issueMode === "online") onlineOkAmt += paid;
-        else cashAmt += paid;
+        const spCash = Number(it.splitCashAmount) || 0;
+        const spOnline = Number(it.splitOnlineAmount) || 0;
+        if (spCash > 0 || spOnline > 0) {
+          cashAmt += spCash;
+          if (spCash > 0) cashCnt++;
+          if (spOnline > 0) {
+            if (it.splitOnlineConfirmed || it.onlineConfirmed) {
+              onlineOkAmt += spOnline;
+              onlineOkCnt++;
+            } else {
+              onlineWaitAmt += spOnline;
+              onlineWaitCnt++;
+            }
+          }
+        } else {
+          const paid = Math.max(0, amt - sh);
+          if (it.issueMode === "online" && !it.onlineConfirmed) { onlineWaitAmt += paid; onlineWaitCnt++; }
+          else if (it.issueMode === "online") { onlineOkAmt += paid; onlineOkCnt++; }
+          else { cashAmt += paid; cashCnt++; }
+        }
         pendingAmt += sh;
       } else {
         pendingCnt++;
@@ -1372,7 +1504,11 @@
         if (!hay.includes(q)) return false;
       }
       if (currentFilter === "pending") return it.status === "pending";
-      if (currentFilter === "online_unconfirmed") return it.status === "collected" && it.issueMode === "online" && !it.onlineConfirmed;
+      if (currentFilter === "online_unconfirmed") {
+        const fullOnlineUnconf = it.status === "collected" && it.issueMode === "online" && !it.onlineConfirmed;
+        const splitOnlineUnconf = (Number(it.splitOnlineAmount) || 0) > 0 && !(it.splitOnlineConfirmed || it.onlineConfirmed);
+        return fullOnlineUnconf || splitOnlineUnconf;
+      }
       if (currentFilter === "collected") return it.status === "collected" && (it.issueMode !== "online" || it.onlineConfirmed);
       if (currentFilter === "partial") return it.status === "partial" || (Number(it.shortAmount) || 0) > 0;
       return true;
@@ -1401,18 +1537,31 @@
       } else if (it.status === "partial") {
         const totalRowAmt = Number(it.amount) || 0;
         const shortRowAmt = Number(it.shortAmount) || 0;
-        const paidRowAmt = Math.max(0, totalRowAmt - shortRowAmt);
-        const isOnlinePart = it.issueMode === "online";
-        const modeBadge = isOnlinePart
-          ? (it.onlineConfirmed
-              ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">📲 ONLINE PAID: Rs. ${paidRowAmt.toLocaleString()} (VERIFIED)</span>`
-              : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">🔔 ONLINE PAID: Rs. ${paidRowAmt.toLocaleString()} (CHECK)</span>`)
-          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">💵 CASH PAID: Rs. ${paidRowAmt.toLocaleString()}</span>`;
-        statusBadge = `
-          ${modeBadge}
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">⚠️ SHORT: Rs. ${shortRowAmt.toLocaleString()}</span>
-          ${it.statusDate ? `<span class="text-[10px] text-slate-400">• ${it.statusDate}</span>` : ""}
-        `;
+        let cashPart = Number(it.splitCashAmount) || 0;
+        let onlinePart = Number(it.splitOnlineAmount) || 0;
+        if (cashPart === 0 && onlinePart === 0) {
+          const paidFallback = Math.max(0, totalRowAmt - shortRowAmt);
+          if (it.issueMode === "online") onlinePart = paidFallback;
+          else cashPart = paidFallback;
+        }
+        const onlineVer = !!(it.splitOnlineConfirmed || it.onlineConfirmed);
+        const badges = [];
+        if (cashPart > 0) {
+          badges.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">💵 CASH: Rs. ${cashPart.toLocaleString()}</span>`);
+        }
+        if (onlinePart > 0) {
+          badges.push(onlineVer
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">📲 ONLINE OK: Rs. ${onlinePart.toLocaleString()}</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse">🔔 ONLINE LENE: Rs. ${onlinePart.toLocaleString()}</span>`);
+        }
+        if (shortRowAmt > 0) {
+          badges.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">⚠️ SHORT: Rs. ${shortRowAmt.toLocaleString()}</span>`);
+        }
+        if (badges.length === 0) {
+          badges.push(`<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">PARTIAL / ISSUE</span>`);
+        }
+        if (it.statusDate) badges.push(`<span class="text-[10px] text-slate-400">• ${it.statusDate}</span>`);
+        statusBadge = badges.join(" ");
       }
 
       const controlsHtml = (!isEditMode || currentRole === "viewer") ? "" : (currentRole === "rider" ? `
@@ -1423,8 +1572,8 @@
           <button onclick="quickMarkOnlineClaimed('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 text-[11px] font-semibold">
             📲 Online (Check)
           </button>
-          <button onclick="openEntryModal('${it.id}')" class="ml-auto px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-[11px]">
-            Issue / Note
+          <button onclick="openIssueModal('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-[11px] font-semibold">
+            ⚠️ Issue
           </button>
           <button onclick="quickResetPending('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-400 text-[11px]">
             Reset
@@ -1437,6 +1586,9 @@
           </button>
           <button onclick="quickMarkOnlineClaimed('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 text-[11px] font-semibold">
             📲 Online (Check)
+          </button>
+          <button onclick="openIssueModal('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-[11px] font-semibold">
+            ⚠️ Issue
           </button>
           ${isOnlineUnconfirmed ? `
             <button onclick="quickConfirmOnline('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-bold shadow">
@@ -1477,6 +1629,75 @@
         </div>
       `;
     }).join("");
+  }
+
+  function openIssueModal(id) {
+    if (!isEditMode || currentRole === "viewer") return;
+    const it = state.items.find(x => x.id === id);
+    if (!it) return;
+    const totalAmt = Number(it.amount) || 0;
+    let cashVal = Number(it.splitCashAmount) || 0;
+    let onlineVal = Number(it.splitOnlineAmount) || 0;
+    let shortVal = Number(it.shortAmount) || 0;
+
+    if (cashVal === 0 && onlineVal === 0 && it.status === "partial" && shortVal > 0) {
+      const rem = Math.max(0, totalAmt - shortVal);
+      if (it.issueMode === "online") onlineVal = rem;
+      else cashVal = rem;
+    }
+
+    document.getElementById("issueEntryId").value = it.id;
+    document.getElementById("issueCustSubtitle").textContent = `${it.name} (${it.area || "No Area"})`;
+    document.getElementById("issueTotalBillText").textContent = `Rs. ${totalAmt.toLocaleString()}`;
+    document.getElementById("issueCashAmt").value = cashVal || "";
+    document.getElementById("issueOnlineAmt").value = onlineVal || "";
+    document.getElementById("issueShortAmt").value = shortVal || "";
+    document.getElementById("issueOnlineVerifiedChk").checked = !!(it.splitOnlineConfirmed || it.onlineConfirmed);
+    document.getElementById("issueNoteInp").value = it.comment || "";
+    document.getElementById("issueModal").classList.remove("hidden");
+  }
+
+  function autoCalcIssueRemaining(changedField) {
+    const id = document.getElementById("issueEntryId").value;
+    const it = state.items.find(x => x.id === id);
+    if (!it) return;
+    const totalAmt = Number(it.amount) || 0;
+    const cashVal = Number(document.getElementById("issueCashAmt").value) || 0;
+    const onlineVal = Number(document.getElementById("issueOnlineAmt").value) || 0;
+    if (cashVal + onlineVal <= totalAmt) {
+      const remShort = Math.max(0, totalAmt - cashVal - onlineVal);
+      document.getElementById("issueShortAmt").value = remShort;
+    } else if (changedField === "online") {
+      document.getElementById("issueShortAmt").value = 0;
+    }
+  }
+
+  function saveIssueSplitEntry() {
+    if (!isEditMode || currentRole === "viewer") return;
+    const id = document.getElementById("issueEntryId").value;
+    const it = state.items.find(x => x.id === id);
+    if (!it) return;
+
+    const cashVal = Number(document.getElementById("issueCashAmt").value) || 0;
+    const onlineVal = Number(document.getElementById("issueOnlineAmt").value) || 0;
+    const shortVal = Number(document.getElementById("issueShortAmt").value) || 0;
+    const onlineOk = document.getElementById("issueOnlineVerifiedChk").checked;
+    const noteVal = document.getElementById("issueNoteInp").value.trim();
+
+    it.status = "partial";
+    it.splitCashAmount = cashVal;
+    it.splitOnlineAmount = onlineVal;
+    it.shortAmount = shortVal;
+    it.splitOnlineConfirmed = onlineOk;
+    it.onlineConfirmed = onlineOk;
+    it.issueMode = onlineVal > 0 && cashVal === 0 ? "online" : "cash";
+    it.statusDate = it.statusDate || todayISO();
+    if (onlineOk) it.confirmedDate = it.confirmedDate || todayISO();
+    if (noteVal) it.comment = noteVal;
+
+    closeModal("issueModal");
+    pushToCloud();
+    renderAll();
   }
 
   function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
@@ -1666,9 +1887,12 @@
       state.items = mergeItemsSafely(state.items, parsedItems);
     }
 
+    isEditMode = false;
+    applyRoleAndSafetyUI();
     closeModal("bulkModal");
     pushToCloud();
     renderAll();
+    alert(`${parsedItems.length} entries "${state.roomCode}" mein add ho gayi hain. Ab aap Safe Preview mein check kar sakte hain (Edit ke liye upar Preview button dabayein).`);
   }
 
   function copyJsonBackup() {
@@ -2123,25 +2347,14 @@
       const chosenDate = document.getElementById("ocrSheetDate").value || todayISO();
       const chosenTitle = document.getElementById("ocrWeekTitle").value.trim() || `Photo List ${chosenDate}`;
 
-      if (isNew) {
-        state.roomCode = newCode;
-        state.sheetDate = chosenDate;
-        state.weekTitle = chosenTitle;
-        state.items = mergeItemsSafely([], arr);
-        if (allowedRooms.length > 0 && !allowedRooms.includes(newCode)) {
-          allowedRooms.push(newCode);
-        }
-        initFirebase();
-      } else {
-        state.sheetDate = chosenDate;
-        if (document.getElementById("ocrWeekTitle").value.trim()) state.weekTitle = chosenTitle;
-        state.items = mergeItemsSafely(state.items, arr);
-      }
-
-      pushToCloud();
-      renderAll();
       closeModal("scanModal");
-      alert(`${arr.length} entries photo se extract hokar "${state.roomCode}" mein save ho gayi hain!`);
+      openOcrPreviewModal(arr, {
+        isNew,
+        newCode,
+        chosenDate,
+        chosenTitle,
+        hasCustomTitle: !!document.getElementById("ocrWeekTitle").value.trim()
+      });
     } catch (e) {
       logDiag("ocr.fatal", e.message);
       statusEl.textContent = "OCR Error: " + e.message;
@@ -2149,6 +2362,159 @@
       btn.disabled = false;
       btn.textContent = "Extract & Save List";
     }
+  }
+
+  let pendingOcrDraft = {
+    rows: [],
+    meta: null
+  };
+
+  function openOcrPreviewModal(rawRows, meta) {
+    pendingOcrDraft = {
+      meta,
+      rows: (rawRows || []).map((r, i) => ({
+        _tmpId: `ocr_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`,
+        name: String(r.name || r.customerName || r.customer || "").trim(),
+        area: String(r.area || r.block || r.sector || "").trim(),
+        amount: Number(r.amount ?? r.total ?? r.bill ?? 0) || 0
+      }))
+    };
+
+    const destText = meta.isNew
+      ? `Target: New Room "${meta.newCode}" • ${meta.chosenDate}`
+      : `Target: Existing Room "${state.roomCode}" • ${meta.chosenDate}`;
+    document.getElementById("ocrPreviewMeta").textContent = destText;
+    renderOcrPreviewRows();
+    document.getElementById("ocrPreviewModal").classList.remove("hidden");
+  }
+
+  function renderOcrPreviewRows() {
+    const box = document.getElementById("ocrPreviewRows");
+    const rows = pendingOcrDraft.rows || [];
+
+    let total = 0;
+    let validCount = 0;
+    rows.forEach(r => {
+      const amt = Number(r.amount) || 0;
+      if (r.name.trim() && amt > 0) {
+        total += amt;
+        validCount++;
+      }
+    });
+
+    document.getElementById("ocrPreviewCount").textContent = `${validCount} / ${rows.length}`;
+    document.getElementById("ocrPreviewTotal").textContent = total.toLocaleString();
+
+    if (rows.length === 0) {
+      box.innerHTML = `<div class="bg-slate-950 border border-slate-800 rounded-xl p-4 text-center text-xs text-slate-400">
+        Koi row baqi nahi. "+ Add Missing Row" dabayein ya Cancel karein.
+      </div>`;
+      return;
+    }
+
+    box.innerHTML = rows.map((r, idx) => `
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between text-[10px] text-slate-400">
+          <span class="font-mono font-bold text-indigo-300">Row #${idx + 1}</span>
+          <button onclick="removeOcrPreviewRow('${r._tmpId}')" class="text-rose-400 hover:text-rose-300 font-semibold px-1.5 py-0.5 rounded bg-rose-950/50">
+            ✕ Remove
+          </button>
+        </div>
+        <div class="grid grid-cols-12 gap-1.5">
+          <input type="text" value="${r.name.replace(/"/g, "&quot;")}" placeholder="Customer Name"
+            oninput="updateOcrPreviewField('${r._tmpId}', 'name', this.value)"
+            class="col-span-6 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white" />
+          <input type="text" value="${r.area.replace(/"/g, "&quot;")}" placeholder="Area"
+            oninput="updateOcrPreviewField('${r._tmpId}', 'area', this.value)"
+            class="col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white" />
+          <input type="number" value="${r.amount || ""}" placeholder="Amt"
+            oninput="updateOcrPreviewField('${r._tmpId}', 'amount', this.value)"
+            class="col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-bold text-emerald-300" />
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function updateOcrPreviewField(tmpId, field, val) {
+    const row = pendingOcrDraft.rows.find(x => x._tmpId === tmpId);
+    if (!row) return;
+    if (field === "amount") {
+      row.amount = Number(val) || 0;
+    } else {
+      row[field] = val;
+    }
+    let total = 0;
+    let validCount = 0;
+    pendingOcrDraft.rows.forEach(r => {
+      const amt = Number(r.amount) || 0;
+      if (r.name.trim() && amt > 0) {
+        total += amt;
+        validCount++;
+      }
+    });
+    document.getElementById("ocrPreviewCount").textContent = `${validCount} / ${pendingOcrDraft.rows.length}`;
+    document.getElementById("ocrPreviewTotal").textContent = total.toLocaleString();
+  }
+
+  function removeOcrPreviewRow(tmpId) {
+    pendingOcrDraft.rows = pendingOcrDraft.rows.filter(x => x._tmpId !== tmpId);
+    renderOcrPreviewRows();
+  }
+
+  function addOcrPreviewRow() {
+    pendingOcrDraft.rows.push({
+      _tmpId: `ocr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      name: "",
+      area: "",
+      amount: 0
+    });
+    renderOcrPreviewRows();
+  }
+
+  function confirmAndSaveOcrPreview() {
+    const meta = pendingOcrDraft.meta;
+    if (!meta) return;
+
+    const cleanRows = (pendingOcrDraft.rows || [])
+      .map(r => ({
+        name: String(r.name || "").trim(),
+        area: String(r.area || "").trim(),
+        amount: Number(r.amount) || 0,
+        status: "pending",
+        issueMode: "cash"
+      }))
+      .filter(r => r.name && r.amount > 0);
+
+    if (cleanRows.length === 0) {
+      alert("Kam az kam ek valid row (Name + Amount) honi chahiye.");
+      return;
+    }
+
+    if (meta.isNew) {
+      if (allRoomsIndex.some(r => r.roomCode === meta.newCode)) {
+        alert(`Room "${meta.newCode}" pehle se maujood hai! Koi alag Room Code rakhein.`);
+        return;
+      }
+      state.roomCode = meta.newCode;
+      state.sheetDate = meta.chosenDate;
+      state.weekTitle = meta.chosenTitle;
+      state.items = mergeItemsSafely([], cleanRows);
+      if (allowedRooms.length > 0 && !allowedRooms.includes(meta.newCode)) {
+        allowedRooms.push(meta.newCode);
+      }
+      initFirebase();
+    } else {
+      state.sheetDate = meta.chosenDate;
+      if (meta.hasCustomTitle) state.weekTitle = meta.chosenTitle;
+      state.items = mergeItemsSafely(state.items, cleanRows);
+    }
+
+    closeModal("ocrPreviewModal");
+    isEditMode = false;
+    applyRoleAndSafetyUI();
+    pushToCloud();
+    renderAll();
+    alert(`${cleanRows.length} verified entries "${state.roomCode}" mein save ho gayi hain!`);
   }
 
   // BOOT
